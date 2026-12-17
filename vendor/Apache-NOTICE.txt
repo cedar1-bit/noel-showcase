@@ -1,0 +1,43 @@
+一树星光 (Starlit Christmas Tree)
+Copyright 2026 wangxj26
+
+本作品基于以下开源项目二次开发，遵循 Apache License 2.0：
+
+    手势交互圣诞树 (christmas-tree-generated-by-gemini-3)
+    https://github.com/echoezy9527/christmas-tree-generated-by-gemini-3
+    原作者：国内某厂 AI 产品经理，2025-11-29 使用 Gemini 3 一次性生成
+    许可：Apache License 2.0
+
+======================================================================
+二次开发内容
+======================================================================
+
+1. 依赖本地化
+   原版依赖 jsdelivr CDN 与 Google 存储，境内经常不可达，直接打开会白屏。
+   本版把 three.js、MediaPipe wasm、手势模型、Cinzel 字体全部落到 vendor/，
+   并移除对 node_modules 的运行时依赖，断网也能跑。
+
+2. 新增视觉版本
+   - 「星夜」dream.html：视觉层完全重写，42000 个点精灵 + 自定义着色器，
+     形态插值（聚拢/散开）移入顶点着色器，CPU 零开销
+   - 「鎏金」dream-gold.html：暖金配色版本，含 72 颗立体挂饰
+   - 保留原版「经典」classic.html 与「冰雪」ice.html
+
+3. 交互修复
+   - 手势判定改为掌宽归一（以腕点→中指根为尺度基准），远近距离均可识别
+   - 修复原版 predictWebcam 中 return 导致 requestAnimationFrame 永久停摆的 bug
+   - MediaPipe GPU delegate 失败时自动回退 CPU
+   - 补上文档一直声称存在、但从未实现的 H 键沉浸模式
+
+4. 站点化
+   - 新增版本选择页 index.html（数据驱动，新增配色只需往 THEMES 数组加一条）
+   - 按屏幕宽高比自适应取景、移动端粒子降档
+   - 纯静态，可直接部署到任意静态托管
+
+======================================================================
+第三方组件
+======================================================================
+
+three.js                    MIT License              见 site/vendor/three/LICENSE
+@mediapipe/tasks-vision     Apache License 2.0
+Cinzel 字体                  SIL Open Font License 1.1
