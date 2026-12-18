@@ -7,8 +7,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="圣诞树展台">
     <meta name="theme-color" content="#05070f">
-    <title>扇扇的 AI 万事屋 · 3D 手势圣诞树展台</title>
-    <meta name="description" content="8 款 3D 手势交互圣诞树实时展示：轻点任意圣诞树，伸手张掌展星环、握拳聚树、比耶送祝福。支持定制专属照片与祝福语。">
+    <title>扇扇的 AI 万事屋 · 3D 手势圣诞树横屏展台</title>
+    <meta name="description" content="8 款 3D 手势交互圣诞树横屏实时展台：轻点任意圣诞树，伸手张掌展星环、握拳聚树、比耶送祝福；支持一键隐藏界面全屏沉浸与治愈圣诞 BGM。">
     <script type="importmap">
         {
             "imports": {
@@ -20,146 +20,183 @@
     <link rel="stylesheet" href="./css/showcase.css">
 </head>
 <body class="mode-grid">
-    <!-- 唯一共享 WebGL 画布：九宫格态执行 Scissor 8 视口渲染，舞台态接管全屏高画质交互 -->
-    <canvas id="gl-canvas" aria-label="3D 圣诞树交互画布"></canvas>
+    <!-- 统一横屏外壳：横屏设备原生满屏；竖屏设备自动旋转 90° 全横屏呈现 8 棵圣诞树与交互 -->
+    <div id="landscape-shell" class="landscape-shell">
+        <!-- 唯一共享 WebGL 画布：九宫格态执行 Scissor 8 视口渲染，舞台态接管全屏高画质交互 -->
+        <canvas id="gl-canvas" aria-label="3D 圣诞树交互画布"></canvas>
 
-    <!-- =========================================================
-         视图一：九宫格展台（8 棵实时 3D 圣诞树 + 1 格定制双码展牌）
-         ========================================================= -->
-    <section id="grid-view" class="grid-view" aria-label="圣诞树九宫格展台">
-        <header class="topbar">
-            <div class="brand-lockup">
-                <img class="brand-avatar" src="./assets/avatar.webp" alt="扇扇头像">
-                <div class="brand-copy">
-                    <h1 class="brand-title">扇扇的 AI 万事屋</h1>
-                    <p class="brand-hint">轻点任意一棵圣诞树，即可伸手体验张掌、握拳、比耶魔法</p>
+        <!-- =========================================================
+             视图一：横屏九宫格展台（8 棵实时 3D 圣诞树 + 1 格定制双码展牌）
+             ========================================================= -->
+        <section id="grid-view" class="grid-view" aria-label="圣诞树横屏九宫格展台">
+            <header class="topbar">
+                <div class="brand-lockup">
+                    <img class="brand-avatar" src="./assets/avatar.webp" alt="扇扇头像">
+                    <div class="brand-copy">
+                        <h1 class="brand-title">扇扇的 AI 万事屋</h1>
+                        <p class="brand-hint">横屏展台 · 轻点任意一棵圣诞树，伸手体验张掌、握拳、比耶魔法</p>
+                    </div>
+                </div>
+                <div class="topbar-actions">
+                    <div class="bgm-group" role="group" aria-label="治愈圣诞背景音乐">
+                        <button id="btn-grid-bgm" class="pill-btn bgm-pill" type="button" title="播放或暂停治愈圣诞 BGM">
+                            <span class="bgm-note" aria-hidden="true">♪</span>
+                            <span id="grid-bgm-title" class="bgm-title">Snowman · 治愈雪人</span>
+                        </button>
+                        <button id="btn-grid-next-track" class="icon-btn compact-icon" type="button" aria-label="切换下一首圣诞 BGM" title="切下一首热门治愈圣诞曲">⏭</button>
+                    </div>
+                    <button id="btn-grid-cam" class="pill-btn cam-pill" type="button" aria-pressed="false">
+                        <span class="status-dot" aria-hidden="true"></span>
+                        <span class="btn-label">开启展台手势</span>
+                    </button>
+                    <button id="btn-grid-hide-ui" class="pill-btn subtle-pill" type="button" title="隐藏顶部栏，让九宫格满屏显示">👁 隐藏界面</button>
+                    <button id="btn-grid-fullscreen" class="pill-btn subtle-pill" type="button" title="进入或退出全屏显示">⛶ 全屏</button>
+                    <button id="btn-grid-qr" class="pill-btn gold-pill" type="button">扫码定制</button>
+                </div>
+            </header>
+
+            <main id="tree-grid" class="tree-grid" aria-label="8 款横屏圣诞树与定制扫码九宫格">
+                <!-- JS 动态挂载 8 棵横屏圣诞树槽位 + 第 9 格定制双码展牌 -->
+            </main>
+        </section>
+
+        <!-- =========================================================
+             视图二：横屏全屏单树手势交互舞台
+             ========================================================= -->
+        <section id="stage-view" class="stage-view" aria-label="单树手势交互舞台" hidden>
+            <header class="stage-topbar">
+                <div class="stage-left">
+                    <button id="btn-back-grid" class="pill-btn back-pill" type="button">
+                        <span class="back-arrow" aria-hidden="true">←</span>
+                        <span>返回九宫格</span>
+                    </button>
+                    <div class="stage-title-group">
+                        <h2 id="stage-tree-name" class="stage-tree-name">赛博霓虹</h2>
+                        <p id="stage-tree-sub" class="stage-tree-sub">霓虹脉冲穿透冬夜，隔空唤醒星尘。</p>
+                    </div>
+                </div>
+
+                <div class="stage-right">
+                    <div class="bgm-group" role="group" aria-label="治愈圣诞背景音乐">
+                        <button id="btn-stage-bgm" class="pill-btn bgm-pill" type="button" title="播放或暂停治愈圣诞 BGM">
+                            <span class="bgm-note" aria-hidden="true">♪</span>
+                            <span id="stage-bgm-title" class="bgm-title">Snowman · 治愈雪人</span>
+                        </button>
+                        <button id="btn-stage-next-track" class="icon-btn compact-icon" type="button" aria-label="切换下一首圣诞 BGM" title="切下一首热门治愈圣诞曲">⏭</button>
+                    </div>
+                    <button id="btn-idle-lock" class="pill-btn subtle-pill" type="button" title="点击暂停或开启无人操作自动返回九宫格">
+                        <span id="idle-countdown">自动回宫格 90s</span>
+                    </button>
+                    <button id="btn-stage-cam" class="pill-btn cam-pill" type="button" aria-pressed="false">
+                        <span class="status-dot" aria-hidden="true"></span>
+                        <span class="btn-label">开启手势</span>
+                    </button>
+                    <button id="btn-stage-qr" class="pill-btn gold-pill" type="button">找扇扇定制</button>
+                </div>
+            </header>
+
+            <!-- 比耶专属暖金祝福贺卡 -->
+            <aside id="greeting-card" class="greeting-card" aria-label="圣诞祝福贺卡" hidden>
+                <button id="btn-close-greeting" class="card-close" type="button" aria-label="关闭祝福贺卡">✕</button>
+                <div class="greeting-emblem" aria-hidden="true">✧</div>
+                <h3 id="greeting-title" class="greeting-title">Merry Christmas</h3>
+                <p id="greeting-to" class="greeting-to">致：亲爱的你</p>
+                <div id="greeting-lines" class="greeting-lines"></div>
+                <p class="greeting-foot">握拳或轻点关闭可继续操控圣诞树</p>
+            </aside>
+
+            <!-- 右下角实时手势摄像头 + 21 点霓虹骨骼监测窗（横屏宽画幅比例） -->
+            <div id="hand-monitor" class="hand-monitor" data-state="idle">
+                <div class="monitor-frame">
+                    <video id="webcam" playsinline webkit-playsinline muted autoplay></video>
+                    <canvas id="hand-overlay" width="320" height="240"></canvas>
+                    <button id="btn-monitor-enable" class="monitor-prompt" type="button">
+                        <span class="prompt-icon">✋</span>
+                        <strong>轻点开启隔空手势</strong>
+                        <small>张掌展星环 · 握拳聚树 · 比耶送祝福</small>
+                    </button>
+                </div>
+                <div class="monitor-bar">
+                    <span class="monitor-dot" aria-hidden="true"></span>
+                    <span id="gesture-status-text" class="monitor-status">等待开启摄像头手势</span>
                 </div>
             </div>
-            <div class="topbar-actions">
-                <button id="btn-grid-cam" class="pill-btn cam-pill" type="button" aria-pressed="false">
-                    <span class="status-dot" aria-hidden="true"></span>
-                    <span class="btn-label">展台手势</span>
-                </button>
-                <button id="btn-grid-mute" class="icon-btn" type="button" aria-label="切换音效" title="切换音效">🔊</button>
-                <button id="btn-grid-qr" class="pill-btn gold-pill" type="button">扫码定制</button>
-            </div>
-        </header>
 
-        <main id="tree-grid" class="tree-grid" aria-label="8 款圣诞树与定制扫码九宫格">
-            <!-- JS 动态挂载 8 棵圣诞树槽位 + 第 9 格定制双码展牌 -->
-        </main>
-    </section>
-
-    <!-- =========================================================
-         视图二：全屏单树手势交互舞台
-         ========================================================= -->
-    <section id="stage-view" class="stage-view" aria-label="单树手势交互舞台" hidden>
-        <header class="stage-topbar">
-            <div class="stage-left">
-                <button id="btn-back-grid" class="pill-btn back-pill" type="button">
-                    <span class="back-arrow" aria-hidden="true">←</span>
-                    <span>返回九宫格</span>
-                </button>
-                <div class="stage-title-group">
-                    <h2 id="stage-tree-name" class="stage-tree-name">赛博霓虹</h2>
-                    <p id="stage-tree-sub" class="stage-tree-sub">霓虹脉冲穿透冬夜，隔空唤醒星尘。</p>
+            <!-- 底部横屏交互控制坞：手势徽章 + 主题快切 + 隐藏界面/全屏/静音快捷设置 -->
+            <footer class="stage-dock">
+                <div id="gesture-pad" class="gesture-pad" role="group" aria-label="手势交互状态与触控快捷操作">
+                    <!-- JS 动态渲染 6 项手势徽章 -->
                 </div>
-            </div>
+                <div class="stage-bottom-row">
+                    <div id="theme-switcher" class="theme-switcher" role="tablist" aria-label="切换圣诞树主题">
+                        <!-- JS 动态渲染 8 款主题切换胶囊 -->
+                    </div>
+                    <div class="dock-tools" role="group" aria-label="全屏与沉浸展示设置">
+                        <button id="btn-stage-hide-ui" class="dock-tool-btn" type="button" title="隐藏全部按钮界面，纯净全屏欣赏圣诞树（手势照常有效）">
+                            <span aria-hidden="true">👁</span>
+                            <span>隐藏界面</span>
+                        </button>
+                        <button id="btn-stage-fullscreen" class="dock-tool-btn" type="button" title="切换全屏显示">
+                            <span aria-hidden="true">⛶</span>
+                            <span id="stage-fs-label">全屏显示</span>
+                        </button>
+                        <button id="btn-stage-mute" class="dock-tool-btn icon-only" type="button" aria-label="静音或取消静音" title="静音或恢复声音">🔊</button>
+                        <button id="btn-custom-bgm" class="dock-tool-btn icon-only" type="button" aria-label="导入本地 MP3 背景音乐" title="临时替换本地 MP3 背景音乐">🎵</button>
+                    </div>
+                </div>
+            </footer>
+        </section>
 
-            <div class="stage-right">
-                <button id="btn-idle-lock" class="pill-btn subtle-pill" type="button" title="点击暂停或开启无人操作自动返回九宫格">
-                    <span id="idle-countdown">自动返回 90s</span>
-                </button>
-                <button id="btn-stage-cam" class="pill-btn cam-pill" type="button" aria-pressed="false">
-                    <span class="status-dot" aria-hidden="true"></span>
-                    <span class="btn-label">开启手势</span>
-                </button>
-                <button id="btn-stage-mute" class="icon-btn" type="button" aria-label="切换音效" title="切换音效">🔊</button>
-                <button id="btn-stage-qr" class="pill-btn gold-pill" type="button">找扇扇定制</button>
-            </div>
-        </header>
-
-        <!-- 手势反馈大浮标（识别成功瞬间短暂居中上方提示） -->
+        <!-- 居中上方轻提示浮标（手势识别 / 全屏 / 隐藏界面 / 切歌反馈） -->
         <div id="gesture-toast" class="gesture-toast" role="status" aria-live="polite" hidden>
             <span id="gesture-toast-icon" class="toast-icon">🖐</span>
-            <span id="gesture-toast-text" class="toast-text">张开手掌 · 星环展开</span>
+            <span id="gesture-toast-text" class="toast-text">张开手掌 · 星环绽放</span>
         </div>
 
-        <!-- 比耶专属暖金祝福贺卡 -->
-        <aside id="greeting-card" class="greeting-card" aria-label="圣诞祝福贺卡" hidden>
-            <button id="btn-close-greeting" class="card-close" type="button" aria-label="关闭祝福贺卡">✕</button>
-            <div class="greeting-emblem" aria-hidden="true">✧</div>
-            <h3 id="greeting-title" class="greeting-title">Merry Christmas</h3>
-            <p id="greeting-to" class="greeting-to">致：亲爱的你</p>
-            <div id="greeting-lines" class="greeting-lines"></div>
-            <p class="greeting-foot">握拳或轻点关闭可继续操控圣诞树</p>
-        </aside>
-
-        <!-- 右下角实时手势摄像头 + 21 点霓虹骨骼监测窗 -->
-        <div id="hand-monitor" class="hand-monitor" data-state="idle">
-            <div class="monitor-frame">
-                <video id="webcam" playsinline webkit-playsinline muted autoplay></video>
-                <canvas id="hand-overlay" width="320" height="240"></canvas>
-                <button id="btn-monitor-enable" class="monitor-prompt" type="button">
-                    <span class="prompt-icon">✋</span>
-                    <strong>轻点开启隔空手势</strong>
-                    <small>张掌展星环 · 握拳聚树 · 比耶送祝福</small>
-                </button>
-            </div>
-            <div class="monitor-bar">
-                <span class="monitor-dot" aria-hidden="true"></span>
-                <span id="gesture-status-text" class="monitor-status">等待开启摄像头手势</span>
-            </div>
+        <!-- 纯净隐藏界面模式下的极淡悬浮恢复按钮（不遮挡圣诞树，轻触立刻恢复界面） -->
+        <div id="restore-ui-bar" class="restore-ui-bar" hidden>
+            <button id="btn-restore-ui" class="restore-pill" type="button">👁 显示界面</button>
+            <button id="btn-restore-fs" class="restore-pill" type="button">⛶ 全屏</button>
         </div>
 
-        <!-- 底部双层交互坞：手势实时图例/触控按钮 + 8 款主题快切 -->
-        <footer class="stage-dock">
-            <div id="gesture-pad" class="gesture-pad" role="group" aria-label="手势交互状态与触控快捷操作">
-                <!-- JS 动态渲染 6 项手势徽章 -->
-            </div>
-            <div id="theme-switcher" class="theme-switcher" role="tablist" aria-label="切换圣诞树主题">
-                <!-- JS 动态渲染 8 款主题切换胶囊 -->
-            </div>
-        </footer>
-    </section>
-
-    <!-- =========================================================
-         高清双码定制弹窗（微信二维码 + 个人网页二维码）
-         ========================================================= -->
-    <dialog id="qr-modal" class="qr-modal" aria-labelledby="qr-modal-title">
-        <div class="qr-sheet">
-            <button id="btn-close-qr" class="modal-close" type="button" aria-label="关闭定制弹窗">✕</button>
-            <div class="qr-header">
-                <img class="qr-avatar" src="./assets/avatar.webp" alt="扇扇头像">
-                <div>
-                    <h2 id="qr-modal-title">定制你的专属 3D 圣诞树</h2>
-                    <p>可放你们的照片、专属祝福信与背景音乐，手机/平板永久打开</p>
+        <!-- 高清双码定制弹窗（放在横屏壳内，保证竖屏旋转横屏时也保持横屏排布） -->
+        <div id="qr-modal" class="qr-backdrop" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title" hidden>
+            <div class="qr-sheet">
+                <button id="btn-close-qr" class="modal-close" type="button" aria-label="关闭定制弹窗">✕</button>
+                <div class="qr-header">
+                    <img class="qr-avatar" src="./assets/avatar.webp" alt="扇扇头像">
+                    <div>
+                        <h2 id="qr-modal-title">定制你的专属 3D 圣诞树</h2>
+                        <p>可放你们的照片、专属祝福信与背景音乐，手机/平板永久打开</p>
+                    </div>
                 </div>
+
+                <div class="qr-pair">
+                    <article class="qr-card">
+                        <div class="qr-img-box">
+                            <img src="./assets/qr/wechat.png" alt="扇扇的微信二维码">
+                        </div>
+                        <h3>微信扫码 · 现场定制</h3>
+                        <p class="qr-meta">微信号：<strong id="wechat-id">cedarcom</strong></p>
+                        <button id="btn-copy-wechat" class="copy-btn" type="button">复制微信号</button>
+                    </article>
+
+                    <article class="qr-card">
+                        <div class="qr-img-box">
+                            <img src="./assets/qr/website.png" alt="扇扇个人网页二维码 cedar00.com">
+                        </div>
+                        <h3>扫码进官网 · 手机也能玩</h3>
+                        <p class="qr-meta"><strong>cedar00.com</strong></p>
+                        <a class="copy-btn link-btn" href="https://cedar00.com/" target="_blank" rel="noopener noreferrer">直接打开官网 ↗</a>
+                    </article>
+                </div>
+
+                <p class="qr-note">武汉 · 黎黄陂路 · 扇扇的 AI 万事屋 · 挑好喜欢的款式，扫码告诉我主题名即可开做</p>
             </div>
-
-            <div class="qr-pair">
-                <article class="qr-card">
-                    <div class="qr-img-box">
-                        <img src="./assets/qr/wechat.png" alt="扇扇的微信二维码">
-                    </div>
-                    <h3>微信扫码 · 现场定制</h3>
-                    <p class="qr-meta">微信号：<strong id="wechat-id">cedarcom</strong></p>
-                    <button id="btn-copy-wechat" class="copy-btn" type="button">复制微信号</button>
-                </article>
-
-                <article class="qr-card">
-                    <div class="qr-img-box">
-                        <img src="./assets/qr/website.png" alt="扇扇个人网页二维码 cedar00.com">
-                    </div>
-                    <h3>扫码进官网 · 手机也能玩</h3>
-                    <p class="qr-meta"><strong>cedar00.com</strong></p>
-                    <a class="copy-btn link-btn" href="https://cedar00.com/" target="_blank" rel="noopener noreferrer">直接打开官网 ↗</a>
-                </article>
-            </div>
-
-            <p class="qr-note">武汉 · 黎黄陂路 · 扇扇的 AI 万事屋 · 挑好喜欢的款式，扫码告诉我主题名即可开做</p>
         </div>
-    </dialog>
+
+        <input id="bgm-file-input" type="file" accept="audio/*" hidden>
+    </div>
 
     <script type="module" src="./js/app.js"></script>
 </body>

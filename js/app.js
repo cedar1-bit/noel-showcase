@@ -1,36 +1,63 @@
 /**
- * 扇扇的 AI 万事屋 · iPad 圣诞树九宫格展台主控制器
+ * 扇扇的 AI 万事屋 · iPad 圣诞树全横屏沉浸展台主控制器
  *
- * 核心流程：
- *   1. 九宫格态：8 棵实时 3D 渲染圣诞树 + 第 9 格双码定制牌
- *   2. 点击任意圣诞树 → 丝滑进入全屏手势舞台，并自动激活/申请手势交互权限
- *   3. 舞台态支持：张开手掌展开星环、握拳聚树、比耶送祝福、手背涡轮旋转、捏合看卡、挥手切卡
- *   4. 摆摊守护：摄像头一次开启全天常驻，舞台无人操作 90 秒自动回归九宫格招揽下一位游客
+ * 升级特性：
+ *   1. 全横屏展台：横屏原生满铺，竖屏设备自动旋转 90° 全横屏展示所有 8 棵圣诞树与交互
+ *   2. 隐藏界面 + 全屏显示：顶栏与舞台底部双入口；隐藏界面后 100% 纯净无遮挡，手势识别照常生效，双击空白或点右上角极淡浮标恢复
+ *   3. 治愈系热门圣诞 BGM：4 首冬日热门治愈旋律自动淡入联奏、一键切歌、暂停/静音及本地 MP3 导入
  */
 
 import { BRAND_INFO, GESTURE_GUIDE, THEMES, THEME_MAP } from './themes.js';
 import { NoelShowcaseEngine } from './engine.js';
 import { GestureEngine } from './gestures.js';
-import { unlockAudio, playChime, toggleMute } from './audio.js';
+import {
+    unlockAudio,
+    playChime,
+    toggleMute,
+    startBgm,
+    toggleBgm,
+    nextTrack,
+    getBgmState,
+    setBgmChangeCallback,
+    loadCustomBgmFile,
+} from './audio.js';
 
 const IDLE_RETURN_SECONDS = 90;
 
 const dom = {
+    shell: document.getElementById('landscape-shell'),
     canvas: document.getElementById('gl-canvas'),
     gridView: document.getElementById('grid-view'),
     treeGrid: document.getElementById('tree-grid'),
     stageView: document.getElementById('stage-view'),
 
+    btnGridBgm: document.getElementById('btn-grid-bgm'),
+    gridBgmTitle: document.getElementById('grid-bgm-title'),
+    btnGridNextTrack: document.getElementById('btn-grid-next-track'),
     btnGridCam: document.getElementById('btn-grid-cam'),
-    btnGridMute: document.getElementById('btn-grid-mute'),
+    btnGridHideUi: document.getElementById('btn-grid-hide-ui'),
+    btnGridFullscreen: document.getElementById('btn-grid-fullscreen'),
     btnGridQr: document.getElementById('btn-grid-qr'),
 
     btnBackGrid: document.getElementById('btn-back-grid'),
+    btnStageBgm: document.getElementById('btn-stage-bgm'),
+    stageBgmTitle: document.getElementById('stage-bgm-title'),
+    btnStageNextTrack: document.getElementById('btn-stage-next-track'),
     btnIdleLock: document.getElementById('btn-idle-lock'),
     idleCountdown: document.getElementById('idle-countdown'),
     btnStageCam: document.getElementById('btn-stage-cam'),
-    btnStageMute: document.getElementById('btn-stage-mute'),
     btnStageQr: document.getElementById('btn-stage-qr'),
+
+    btnStageHideUi: document.getElementById('btn-stage-hide-ui'),
+    btnStageFullscreen: document.getElementById('btn-stage-fullscreen'),
+    stageFsLabel: document.getElementById('stage-fs-label'),
+    btnStageMute: document.getElementById('btn-stage-mute'),
+    btnCustomBgm: document.getElementById('btn-custom-bgm'),
+    bgmFileInput: document.getElementById('bgm-file-input'),
+
+    restoreUiBar: document.getElementById('restore-ui-bar'),
+    btnRestoreUi: document.getElementById('btn-restore-ui'),
+    btnRestoreFs: document.getElementById('btn-restore-fs'),
 
     stageTreeName: document.getElementById('stage-tree-name'),
     stageTreeSub: document.getElementById('stage-tree-sub'),
@@ -68,14 +95,156 @@ const appState = {
     autoCamTried: false,
     idleLocked: false,
     idleRemaining: IDLE_RETURN_SECONDS,
+    uiHidden: false,
+    landscapeRotated: false,
+    bgmAutoStarted: false,
+    bgmUserPaused: false,
     toastTimer: null,
+    lastCanvasTapTime: 0,
 };
 
 let engine = null;
 let gestureEngine = null;
 
 /* ==========================================================================
-   1. 渲染九宫格、手势坞、主题快切胶囊
+   1. 全横屏外壳自适应（横屏原生满铺，竖屏自动旋转 90° 横屏）
+   ========================================================================== */
+
+function syncLandscapeOrientation() {
+    const isPortrait = window.innerHeight > window.innerWidth + 16;
+    appState.landscapeRotated = isPortrait;
+    dom.shell.classList.toggle('force-landscape', isPortrait);
+
+    if (engine) {
+        engine.setLandscapeRotated(isPortrait);
+    }
+}
+
+/* ==========================================================================
+   2. 隐藏界面（纯净沉浸）与浏览器全屏控制
+   ========================================================================== */
+
+function setUiHidden(hidden) {
+    appState.uiHidden = Boolean(hidden);
+    document.body.classList.toggle('ui-hidden', appState.uiHidden);
+    dom.restoreUiBar.hidden = !appState.uiHidden;
+    dom.btnStageHideUi.classList.toggle('active-on', appState.uiHidden);
+    dom.btnGridHideUi.classList.toggle('active-on', appState.uiHidden);
+
+    if (appState.uiHidden) {
+        showToast('👁', '已隐藏界面进入纯净模式 · 手势照常有效，双击画面或点右上角恢复', 3000);
+    }
+
+    // 九宫格隐藏顶栏后槽位变大，通知 3D 引擎立刻重算视口
+    requestAnimationFrame(() => {
+        if (engine) engine.notifyLayoutChange();
+    });
+}
+
+function getFullscreenElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+}
+
+function syncFullscreenUI() {
+    const active = Boolean(getFullscreenElement());
+    dom.btnGridFullscreen.textContent = active ? '✕ 退出全屏' : '⛶ 全屏';
+    dom.btnGridFullscreen.classList.toggle('active-on', active);
+    dom.stageFsLabel.textContent = active ? '退出全屏' : '全屏显示';
+    dom.btnStageFullscreen.classList.toggle('active-on', active);
+    dom.btnRestoreFs.textContent = active ? '✕ 退出全屏' : '⛶ 全屏';
+
+    requestAnimationFrame(() => {
+        syncLandscapeOrientation();
+        if (engine) engine.notifyLayoutChange();
+    });
+}
+
+async function toggleFullscreen() {
+    ensureBgmStartedOnce();
+    resetIdleTimer();
+
+    const fsEl = getFullscreenElement();
+    if (fsEl) {
+        try {
+            if (document.exitFullscreen) await document.exitFullscreen();
+            else if (document.webkitExitFullscreen) await document.webkitExitFullscreen();
+        } catch {
+            // ignore
+        }
+        syncFullscreenUI();
+        return;
+    }
+
+    const root = document.documentElement;
+    const req = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (typeof req === 'function') {
+        try {
+            await req.call(root);
+            if (screen.orientation && typeof screen.orientation.lock === 'function') {
+                screen.orientation.lock('landscape').catch(() => {});
+            }
+            syncFullscreenUI();
+            showToast('⛶', '已进入全屏横屏展示模式', 2200);
+            return;
+        } catch {
+            // iPadOS Safari 可能拒绝非 video 全屏，自动回落至纯净隐藏界面模式
+        }
+    }
+
+    // iPadOS Safari 优雅兜底：直接开启隐藏界面最大化画面，并提示添加到主屏幕可去地址栏
+    if (!appState.uiHidden) {
+        setUiHidden(true);
+    }
+    showToast('⛶', '已开启满屏纯净展示 · iPad Safari 点分享「添加到主屏幕」可彻底去地址栏', 4200);
+}
+
+/* ==========================================================================
+   3. 治愈系热门圣诞 BGM 同步与首次交互自动解锁
+   ========================================================================== */
+
+function ensureBgmStartedOnce() {
+    unlockAudio();
+    if (!appState.bgmAutoStarted && !appState.bgmUserPaused) {
+        appState.bgmAutoStarted = true;
+        startBgm();
+    }
+}
+
+function syncBgmUI(st = getBgmState()) {
+    const label = st.playing
+        ? st.track?.title || '治愈圣诞 BGM'
+        : `已暂停 · ${st.track?.title || '治愈圣诞 BGM'}`;
+
+    dom.gridBgmTitle.textContent = label;
+    dom.stageBgmTitle.textContent = label;
+    dom.btnGridBgm.classList.toggle('playing', st.playing && !st.muted);
+    dom.btnStageBgm.classList.toggle('playing', st.playing && !st.muted);
+    dom.btnStageMute.textContent = st.muted ? '🔇' : '🔊';
+}
+
+function handleToggleBgm() {
+    unlockAudio();
+    resetIdleTimer();
+    const playing = toggleBgm();
+    appState.bgmAutoStarted = true;
+    appState.bgmUserPaused = !playing;
+    const st = getBgmState();
+    syncBgmUI(st);
+    showToast('♪', playing ? `正在播放：${st.track.title}` : '已暂停背景音乐', 1800);
+}
+
+function handleNextTrack() {
+    unlockAudio();
+    resetIdleTimer();
+    appState.bgmAutoStarted = true;
+    appState.bgmUserPaused = false;
+    const track = nextTrack();
+    syncBgmUI();
+    showToast('♪', `已切换治愈圣诞曲：${track.title}`, 2200);
+}
+
+/* ==========================================================================
+   4. 渲染九宫格、手势坞、主题快切胶囊
    ========================================================================== */
 
 function buildGrid() {
@@ -169,7 +338,7 @@ function buildGesturePad() {
             </span>
         `;
         btn.addEventListener('click', () => {
-            unlockAudio();
+            ensureBgmStartedOnce();
             resetIdleTimer();
             triggerGestureAction(item.id, 'touch');
         });
@@ -191,7 +360,7 @@ function buildThemeSwitcher() {
             <span>${theme.name}</span>
         `;
         btn.addEventListener('click', () => {
-            unlockAudio();
+            ensureBgmStartedOnce();
             resetIdleTimer();
             selectStageTheme(theme.id);
         });
@@ -201,11 +370,11 @@ function buildThemeSwitcher() {
 }
 
 /* ==========================================================================
-   2. 视图切换：九宫格 <-> 全屏手势交互舞台
+   5. 视图切换：九宫格 <-> 全屏手势交互舞台
    ========================================================================== */
 
 function enterStage(themeId) {
-    unlockAudio();
+    ensureBgmStartedOnce();
     playChime('select');
 
     appState.view = 'stage';
@@ -220,7 +389,6 @@ function enterStage(themeId) {
     hideGreetingCard();
     resetIdleTimer();
 
-    // 激活手势引擎：已常驻则 0 延迟接管；尚未开启则首次点树自动申请一次权限（在点击手势同步栈内，兼容 iPad Safari）
     if (gestureEngine) {
         gestureEngine.setActive(true);
         if (!gestureEngine.isRunning() && !appState.camUserDismissed && !appState.autoCamTried) {
@@ -231,7 +399,7 @@ function enterStage(themeId) {
 }
 
 function backToGrid() {
-    unlockAudio();
+    ensureBgmStartedOnce();
     playChime('compact');
 
     appState.view = 'grid';
@@ -246,6 +414,7 @@ function backToGrid() {
     if (engine) {
         engine.setHandControl(false, 0, 0);
         engine.setViewMode('grid');
+        requestAnimationFrame(() => engine.notifyLayoutChange());
     }
 }
 
@@ -273,7 +442,7 @@ function selectStageTheme(themeId, playSound = true) {
 }
 
 /* ==========================================================================
-   3. 6 大手势响应（同时服务摄像头识别 + 触屏点击兜底）
+   6. 6 大手势响应（同时服务摄像头识别 + 触屏点击兜底）
    ========================================================================== */
 
 function triggerGestureAction(gesture, source = 'camera') {
@@ -331,14 +500,14 @@ function highlightGesture(id) {
     }
 }
 
-function showToast(icon, text) {
+function showToast(icon, text, durationMs = 2200) {
     dom.gestureToastIcon.textContent = icon;
     dom.gestureToastText.textContent = text;
     dom.gestureToast.hidden = false;
     clearTimeout(appState.toastTimer);
     appState.toastTimer = setTimeout(() => {
         dom.gestureToast.hidden = true;
-    }, 2200);
+    }, durationMs);
 }
 
 function syncGreetingContent(theme) {
@@ -358,7 +527,7 @@ function hideGreetingCard() {
 }
 
 /* ==========================================================================
-   4. 摄像头常驻开关与状态同步
+   7. 摄像头常驻开关与状态同步
    ========================================================================== */
 
 function updateCameraUI({ on, state }) {
@@ -384,7 +553,7 @@ function updateCameraUI({ on, state }) {
 }
 
 async function toggleCamera() {
-    unlockAudio();
+    ensureBgmStartedOnce();
     resetIdleTimer();
     if (!gestureEngine) return;
 
@@ -402,21 +571,17 @@ async function toggleCamera() {
 }
 
 /* ==========================================================================
-   5. 定制双码弹窗 & 静音 & 闲置自动回九宫格
+   8. 定制双码弹窗 & 静音 & 闲置自动回九宫格
    ========================================================================== */
 
 function openQrModal() {
-    unlockAudio();
+    ensureBgmStartedOnce();
     resetIdleTimer();
-    if (!dom.qrModal.open) {
-        dom.qrModal.showModal();
-    }
+    dom.qrModal.hidden = false;
 }
 
 function closeQrModal() {
-    if (dom.qrModal.open) {
-        dom.qrModal.close();
-    }
+    dom.qrModal.hidden = true;
 }
 
 async function copyWechatId() {
@@ -441,10 +606,11 @@ async function copyWechatId() {
 }
 
 function syncMuteUI() {
+    ensureBgmStartedOnce();
     const muted = toggleMute();
-    const icon = muted ? '🔇' : '🔊';
-    dom.btnGridMute.textContent = icon;
-    dom.btnStageMute.textContent = icon;
+    dom.btnStageMute.textContent = muted ? '🔇' : '🔊';
+    syncBgmUI();
+    showToast(muted ? '🔇' : '🔊', muted ? '已静音' : '已恢复声音', 1500);
 }
 
 function resetIdleTimer() {
@@ -464,7 +630,7 @@ function renderIdleLabel() {
 
 function startIdleTicker() {
     setInterval(() => {
-        if (appState.view !== 'stage' || appState.idleLocked || dom.qrModal.open) return;
+        if (appState.view !== 'stage' || appState.idleLocked || !dom.qrModal.hidden) return;
         appState.idleRemaining -= 1;
         if (appState.idleRemaining <= 0) {
             backToGrid();
@@ -475,7 +641,7 @@ function startIdleTicker() {
 }
 
 /* ==========================================================================
-   6. 启动引导
+   9. 启动引导
    ========================================================================== */
 
 function boot() {
@@ -485,7 +651,11 @@ function boot() {
 
     engine = new NoelShowcaseEngine(dom.canvas, THEMES);
     engine.bindGridSlots(slots);
+    syncLandscapeOrientation();
     engine.setViewMode('grid');
+
+    setBgmChangeCallback(syncBgmUI);
+    syncBgmUI();
 
     gestureEngine = new GestureEngine({
         videoEl: dom.webcam,
@@ -503,8 +673,15 @@ function boot() {
         },
         onHandMove: (x, y, detected) => {
             const isDetected = typeof x === 'object' ? Boolean(x?.detected) : Boolean(detected);
-            const nx = typeof x === 'object' ? Number(x?.x || 0) : Number(x || 0);
-            const ny = typeof x === 'object' ? Number(x?.y || 0) : Number(y || 0);
+            let nx = typeof x === 'object' ? Number(x?.x || 0) : Number(x || 0);
+            let ny = typeof x === 'object' ? Number(x?.y || 0) : Number(y || 0);
+            // 竖屏强制横屏旋转 90° 时对齐掌心移动轴向
+            if (appState.landscapeRotated) {
+                const rx = ny;
+                const ry = -nx;
+                nx = rx;
+                ny = ry;
+            }
             if (appState.view === 'stage' && engine) {
                 engine.setHandControl(isDetected, nx, ny);
                 if (isDetected) resetIdleTimer();
@@ -526,41 +703,98 @@ function boot() {
         },
     });
 
-    // 后台静默预加载 MediaPipe WASM 与手势模型（不弹权限框，待游客点击或摊主开启时秒进）
+    // 后台静默预加载 MediaPipe WASM 与手势模型
     setTimeout(() => {
         gestureEngine.preload();
     }, 1500);
 
-    // 事件绑定
+    // 监听窗口尺寸变化与横竖屏翻转，始终维持横屏展台
+    window.addEventListener('resize', () => {
+        syncLandscapeOrientation();
+    }, { passive: true });
+    window.addEventListener('orientationchange', () => {
+        setTimeout(syncLandscapeOrientation, 120);
+    }, { passive: true });
+    document.addEventListener('fullscreenchange', syncFullscreenUI);
+    document.addEventListener('webkitfullscreenchange', syncFullscreenUI);
+
+    // 任意首次触摸/点击静默解锁并温柔淡入最新热门治愈圣诞 BGM
+    const unlockOnce = () => {
+        ensureBgmStartedOnce();
+    };
+    window.addEventListener('pointerdown', unlockOnce, { once: true, passive: true });
+
+    // BGM 播放/暂停、切歌、本地导入 MP3
+    dom.btnGridBgm.addEventListener('click', handleToggleBgm);
+    dom.btnStageBgm.addEventListener('click', handleToggleBgm);
+    dom.btnGridNextTrack.addEventListener('click', handleNextTrack);
+    dom.btnStageNextTrack.addEventListener('click', handleNextTrack);
+    dom.btnCustomBgm.addEventListener('click', () => {
+        unlockAudio();
+        dom.bgmFileInput.click();
+    });
+    dom.bgmFileInput.addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        appState.bgmAutoStarted = true;
+        appState.bgmUserPaused = false;
+        const ok = await loadCustomBgmFile(file);
+        if (ok) {
+            syncBgmUI();
+            showToast('🎵', `已载入本地 BGM：${file.name}`, 2400);
+        }
+        e.target.value = '';
+    });
+
+    // 摄像头
     dom.btnGridCam.addEventListener('click', toggleCamera);
     dom.btnStageCam.addEventListener('click', toggleCamera);
     dom.btnMonitorEnable.addEventListener('click', toggleCamera);
 
-    dom.btnGridMute.addEventListener('click', syncMuteUI);
-    dom.btnStageMute.addEventListener('click', syncMuteUI);
+    // 隐藏界面 & 全屏显示（顶栏 + 底部 + 恢复浮标）
+    dom.btnGridHideUi.addEventListener('click', () => setUiHidden(!appState.uiHidden));
+    dom.btnStageHideUi.addEventListener('click', () => setUiHidden(!appState.uiHidden));
+    dom.btnRestoreUi.addEventListener('click', () => setUiHidden(false));
 
+    dom.btnGridFullscreen.addEventListener('click', toggleFullscreen);
+    dom.btnStageFullscreen.addEventListener('click', toggleFullscreen);
+    dom.btnRestoreFs.addEventListener('click', toggleFullscreen);
+
+    // 隐藏界面模式下，双击画布任意处即可丝滑恢复界面
+    dom.canvas.addEventListener('pointerup', () => {
+        if (!appState.uiHidden || appState.view !== 'stage') return;
+        const now = performance.now();
+        if (now - appState.lastCanvasTapTime < 340) {
+            setUiHidden(false);
+            appState.lastCanvasTapTime = 0;
+        } else {
+            appState.lastCanvasTapTime = now;
+        }
+    });
+
+    // 静音 & 双码弹窗
+    dom.btnStageMute.addEventListener('click', syncMuteUI);
     dom.btnGridQr.addEventListener('click', openQrModal);
     dom.btnStageQr.addEventListener('click', openQrModal);
     dom.btnCloseQr.addEventListener('click', closeQrModal);
     dom.btnCopyWechat.addEventListener('click', copyWechatId);
-
     dom.qrModal.addEventListener('click', (e) => {
         if (e.target === dom.qrModal) closeQrModal();
     });
 
+    // 返回九宫格 / 关闭祝福卡 / 锁定倒计时
     dom.btnBackGrid.addEventListener('click', backToGrid);
     dom.btnCloseGreeting.addEventListener('click', () => {
         hideGreetingCard();
         engine.setInteractionMode('TREE', { turboSpin: false });
         highlightGesture('fist');
     });
-
     dom.btnIdleLock.addEventListener('click', () => {
         appState.idleLocked = !appState.idleLocked;
         resetIdleTimer();
     });
 
-    // 舞台态任意触摸/拖拽自动刷新闲置计时
+    // 舞台态任意操作自动刷新闲置计时
     for (const evt of ['pointerdown', 'touchstart', 'wheel']) {
         window.addEventListener(
             evt,
@@ -571,14 +805,20 @@ function boot() {
         );
     }
 
-    // 支持键盘快捷键调试与电脑端体验
+    // 快捷键支持（H 隐藏界面 / F 全屏 / M 切歌 / 1-6 手势 / Esc 返回）
     window.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
-            if (dom.qrModal.open) closeQrModal();
+            if (!dom.qrModal.hidden) closeQrModal();
             else if (!dom.greetingCard.hidden) hideGreetingCard();
+            else if (appState.uiHidden) setUiHidden(false);
             else if (appState.view === 'stage') backToGrid();
-        }
-        if (appState.view === 'stage' && !dom.qrModal.open) {
+        } else if (e.key === 'h' || e.key === 'H') {
+            setUiHidden(!appState.uiHidden);
+        } else if (e.key === 'f' || e.key === 'F') {
+            toggleFullscreen();
+        } else if (e.key === 'm' || e.key === 'M') {
+            handleNextTrack();
+        } else if (appState.view === 'stage' && dom.qrModal.hidden) {
             if (e.key === '1') triggerGestureAction('open', 'touch');
             if (e.key === '2') triggerGestureAction('fist', 'touch');
             if (e.key === '3') triggerGestureAction('vsign', 'touch');
@@ -588,15 +828,18 @@ function boot() {
         }
     });
 
-    // 暴露调试句柄（方便 Playwright 验收与二次扩展）
     window.NOEL_SHOWCASE = {
         enterStage,
         backToGrid,
         selectStageTheme,
         triggerGestureAction,
+        setUiHidden,
+        toggleFullscreen,
+        nextTrack: handleNextTrack,
+        toggleBgm: handleToggleBgm,
         openQrModal,
         closeQrModal,
-        getState: () => ({ ...appState, engine: engine?.getStageState() }),
+        getState: () => ({ ...appState, bgm: getBgmState(), engine: engine?.getStageState() }),
     };
 
     startIdleTicker();

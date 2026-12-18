@@ -20,11 +20,11 @@ const TREE_DIM = {
 
 const STAGE_CAMERA_DEFAULT = {
     fov: 42,
-    z: 45,
-    y: 1.8,
-    targetY: 0.5,
-    minDistance: 16,
-    maxDistance: 92,
+    z: 42,
+    y: 1.6,
+    targetY: 0.4,
+    minDistance: 15,
+    maxDistance: 88,
 };
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
@@ -1343,6 +1343,7 @@ export class NoelShowcaseEngine {
         this.isMobileOrTablet = detectMobileOrTablet();
 
         this.viewMode = 'grid'; // 'grid' | 'stage'
+        this.landscapeRotated = false;
         this.stageThemeId = this.themes[0]?.id || 'cyber';
         this.gridSlots = [];
         this.disposed = false;
@@ -2480,6 +2481,24 @@ export class NoelShowcaseEngine {
         this.gridSlots = slots.filter((s) => s && s.id && s.el);
     }
 
+    setLandscapeRotated(rotated) {
+        const next = Boolean(rotated);
+        if (this.landscapeRotated !== next) {
+            this.landscapeRotated = next;
+        }
+        this._syncRendererSize(true);
+        if (this.viewMode === 'stage') {
+            this._resetStageCamera();
+        }
+    }
+
+    notifyLayoutChange() {
+        this._syncRendererSize(true);
+        if (this.viewMode === 'stage') {
+            this._resetStageCamera();
+        }
+    }
+
     setViewMode(mode, themeId = null) {
         const nextMode = mode === 'stage' ? 'stage' : 'grid';
         if (themeId && this.themeMap[themeId]) {
@@ -2721,11 +2740,24 @@ export class NoelShowcaseEngine {
                 continue;
             }
 
-            // CSS 像素坐标系 -> WebGL 左下角坐标系（Three.js setViewport / setScissor 自动乘 pixelRatio）
-            const vpX = rect.left - canvasRect.left;
-            const vpY = canvasRect.bottom - rect.bottom;
-            const vpW = rect.width;
-            const vpH = rect.height;
+            // CSS 像素坐标系 -> WebGL 左下角坐标系（兼容原生横屏与竖屏 90° 强制横屏壳）
+            let vpX;
+            let vpY;
+            let vpW;
+            let vpH;
+            if (this.landscapeRotated) {
+                const localLeft = rect.top - canvasRect.top;
+                const localTop = canvasRect.right - rect.right;
+                vpW = rect.height;
+                vpH = rect.width;
+                vpX = localLeft;
+                vpY = canvasH - (localTop + vpH);
+            } else {
+                vpX = rect.left - canvasRect.left;
+                vpY = canvasRect.bottom - rect.bottom;
+                vpW = rect.width;
+                vpH = rect.height;
+            }
 
             // Scissor 严格裁剪在 canvas 可见范围内，避免滚动半出屏卡片越界或拉伸
             const scLeft = Math.max(0, Math.floor(vpX));
@@ -2741,10 +2773,10 @@ export class NoelShowcaseEngine {
                 item.camera.aspect = aspect;
                 item.camera.updateProjectionMatrix();
             }
-            // 按卡片宽高比优雅构图（保证树顶与地面光环完整入镜）
-            const camZ = aspect < 0.85 ? 43.5 / Math.max(0.68, aspect) * 0.85 : 41.5;
-            item.camera.position.set(0, 1.35, THREE.MathUtils.clamp(camZ, 39.5, 52));
-            item.camera.lookAt(0, 0.35, 0);
+            // 横屏宽画幅专属黄金构图：树顶星芒与底部礼盒饱满完整居中
+            const camZ = aspect < 0.9 ? 43.0 / Math.max(0.7, aspect) * 0.85 : 38.8;
+            item.camera.position.set(0, 1.25, THREE.MathUtils.clamp(camZ, 37.5, 50));
+            item.camera.lookAt(0, 0.25, 0);
 
             // 更新该主题的轻盈旋转与着色器时间
             const localT = t + item.phaseOffset;
