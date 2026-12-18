@@ -1260,12 +1260,12 @@ function getThemeGiftPalette(theme) {
             { box: 0xffb3d1, rib: 0xffffff },
         ];
     }
-    if (id === 'moonlight') {
+    if (id === 'mochi' || id === 'moonlight') {
         return [
-            { box: 0xdbe6f7, rib: 0xfff3cc },
-            { box: 0x5d7299, rib: 0xffffff },
-            { box: 0xaabce0, rib: 0xfef3c7 },
-            { box: 0x3f5275, rib: 0xdbeafe },
+            { box: 0xe6cfa3, rib: 0x6e9c8d },
+            { box: 0x6e9c8d, rib: 0xfff5d6 },
+            { box: 0xc79e63, rib: 0xf5efe4 },
+            { box: 0x2d4a3f, rib: 0xe6cfa3 },
         ];
     }
     if (id === 'champagne') {
